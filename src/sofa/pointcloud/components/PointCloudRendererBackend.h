@@ -40,6 +40,7 @@ struct Plane {
     float d;                // d
 };
 
+
 class PointCloudRendererBackend
 {
 public:

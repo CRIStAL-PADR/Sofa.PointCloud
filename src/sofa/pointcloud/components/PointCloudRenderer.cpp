@@ -151,7 +151,7 @@ void clear(GaussianData& data)
 
 void append(Eigen::MatrixXf& dest, const Eigen::MatrixXf& src)
 {
-    assert(A.cols() == B.cols());
+    assert(dest.cols() == src.cols());
 
     int oldRows = dest.rows();
     dest.conservativeResize(dest.rows() + src.rows(), src.cols());
@@ -162,7 +162,7 @@ template<int Size>
 void append(Eigen::Matrix<float, Eigen::Dynamic, Size, Eigen::RowMajor>& dest,
             const Eigen::Matrix<float, Eigen::Dynamic, Size, Eigen::RowMajor>& src)
 {
-    assert(A.cols() == B.cols());
+    assert(dest.cols() == src.cols());
 
     int oldRows = dest.rows();
     dest.conservativeResize(dest.rows() + src.rows(), src.cols());
@@ -172,11 +172,60 @@ void append(Eigen::Matrix<float, Eigen::Dynamic, Size, Eigen::RowMajor>& dest,
 void append(Eigen::Matrix<float, Eigen::Dynamic, 1>& dest,
             const Eigen::Matrix<float, Eigen::Dynamic, 1>& src)
 {
-    assert(A.cols() == B.cols());
+    assert(dest.cols() == src.cols());
 
     int oldRows = dest.rows();
     dest.conservativeResize(dest.rows() + src.rows(), src.cols());
     dest.block(oldRows, 0, src.rows(), src.cols()) = src;
+}
+
+// Append rigid poses (position + orientation) to the xyz/rot tables.
+// rot stores quaternions as (w, x, y, z), while Rigid3Types::Coord stores them as (x, y, z, w).
+void append(Eigen::Matrix<float, Eigen::Dynamic, 3, Eigen::RowMajor>& xyz,
+            Eigen::Matrix<float, Eigen::Dynamic, 4, Eigen::RowMajor>& rot,
+            const type::vector<defaulttype::Rigid3Types::Coord>& poses)
+{
+    assert(xyz.cols() == 3);
+    assert(rot.cols() == 4);
+    assert(xyz.rows() == rot.rows());
+
+    const Eigen::Index oldRows = xyz.rows();
+    const Eigen::Index count = static_cast<Eigen::Index>(poses.size());
+    xyz.conservativeResize(oldRows + count, 3);
+    rot.conservativeResize(oldRows + count, 4);
+
+    for (Eigen::Index i = 0; i < count; ++i)
+    {
+        const auto& pose = poses[static_cast<size_t>(i)];
+        const auto& center = pose.getCenter();
+        const auto& q = pose.getOrientation();
+        xyz.row(oldRows + i) << static_cast<float>(center[0]), static_cast<float>(center[1]), static_cast<float>(center[2]);
+        rot.row(oldRows + i) << static_cast<float>(q[3]), static_cast<float>(q[0]), static_cast<float>(q[1]), static_cast<float>(q[2]);
+    }
+}
+
+// Update existing rows of the xyz/rot tables from rigid poses, starting at row 'offset'.
+// Same layout as append: rot stores quaternions as (w, x, y, z), while Rigid3Types::Coord stores them as (x, y, z, w).
+void update(Eigen::Matrix<float, Eigen::Dynamic, 3, Eigen::RowMajor>& xyz,
+            Eigen::Matrix<float, Eigen::Dynamic, 4, Eigen::RowMajor>& rot,
+            const type::vector<defaulttype::Rigid3Types::Coord>& poses,
+            Eigen::Index offset = 0)
+{
+    assert(xyz.cols() == 3);
+    assert(rot.cols() == 4);
+    assert(xyz.rows() == rot.rows());
+    assert(offset >= 0);
+    assert(offset + static_cast<Eigen::Index>(poses.size()) <= xyz.rows());
+
+    const Eigen::Index count = static_cast<Eigen::Index>(poses.size());
+    for (Eigen::Index i = 0; i < count; ++i)
+    {
+        const auto& pose = poses[static_cast<size_t>(i)];
+        const auto& center = pose.getCenter();
+        const auto& q = pose.getOrientation();
+        xyz.row(offset + i) << static_cast<float>(center[0]), static_cast<float>(center[1]), static_cast<float>(center[2]);
+        rot.row(offset + i) << static_cast<float>(q[3]), static_cast<float>(q[0]), static_cast<float>(q[1]), static_cast<float>(q[2]);
+    }
 }
 
 
@@ -213,29 +262,30 @@ void PointCloudRenderer::transform(float scale,
         auto frameCenter = currentFrames[frameIndex].getCenter(); // + globalToLocalFrames[frameIndex].getCenter();
         auto frameInitCenter = initFrames[frameIndex].getCenter(); // + globalToLocalFrames[frameIndex].getCenter();
         auto frameOrientation = currentFrames[frameIndex].getOrientation(); // + globalToLocalFrames[frameIndex].getOrientation();
+        auto frameInitOrientation = initFrames[frameIndex].getOrientation();
 
         auto T = Eigen::Translation<float,3>(frameCenter.x(), frameCenter.y(), frameCenter.z());
-        auto Tinv = Eigen::Translation<float,3>(-frameInitCenter.x(), -frameInitCenter.y(), -frameInitCenter.z());
+        auto Tinv = Eigen::Translation<float,3>(frameInitCenter.x(), frameInitCenter.y(), frameInitCenter.z());
         auto R = Eigen::Quaternion<float>(frameOrientation[3], frameOrientation[0], frameOrientation[1], frameOrientation[2]);
+        auto Rinv = Eigen::Quaternion<float>(frameInitOrientation[3], frameInitOrientation[0], frameInitOrientation[1], frameInitOrientation[2]);
         auto S = Eigen::UniformScaling<float>(scale);
 
-        auto transform = T * R;
+        auto neutralTR = T * R * (Rinv * Tinv).inverse();
+        auto neutralR = R * Rinv.inverse();
         for(size_t i=0;i<frameIndices[frameIndex].size(); ++i)
         {
             auto vtxIndex = frameIndices[frameIndex][i];
 
             Eigen::Vector3f worldPosition = srcPositions.row(vtxIndex).transpose();
-            dstPositions.row(vtxIndex+offset) = transform * (Tinv * worldPosition);
+            dstPositions.row(vtxIndex+offset) = neutralTR * worldPosition;
 
             auto tmp = srcOrientations.row(vtxIndex);
-            Eigen::Quaternionf worldOrientation = R * Eigen::Quaternionf{tmp(0), tmp(1), tmp(2), tmp(3)};
+            Eigen::Quaternionf worldOrientation = neutralR * Eigen::Quaternionf{tmp(0), tmp(1), tmp(2), tmp(3)};
 
             dstOrientations.row(vtxIndex+offset)(0) = (worldOrientation).w();
             dstOrientations.row(vtxIndex+offset)(1) = (worldOrientation).x();
             dstOrientations.row(vtxIndex+offset)(2) = (worldOrientation).y();
             dstOrientations.row(vtxIndex+offset)(3) = (worldOrientation).z();
-
-            //scales.row(vtxIndex) = scales.row(vtxIndex)*scale;
         }
     }
 }
@@ -312,7 +362,31 @@ void generatePlaneMesh(const Plane& plane, std::vector<sofa::type::Vec3>& outVer
     outVertices.push_back(pt + sofa::type::Vec3(Eigen::Vector3f(size*(-u+v)).data()));
 }
 
-void PointCloudRenderer::doDrawVisual(const sofa::core::visual::VisualParams* vparams)
+void PointCloudRenderer::drawTransparent(const sofa::core::visual::VisualParams* vparams)
+{
+    // don't draw if specified not to do so in the user interface
+    if (!vparams->displayFlags().getShowVisualModels())
+        return;
+
+    // don't draw if this component is specifically configured to be disabled
+    if (!d_enable.getValue())
+        return;
+
+    // don't draw if the component is not in valid state
+    if( d_componentState.getValue() == sofa::core::objectmodel::ComponentState::Invalid )
+        return;
+
+    const auto stateLifeCycle = vparams->drawTool()->makeStateLifeCycle();
+
+    if (vparams->displayFlags().getShowWireFrame())
+    {
+        vparams->drawTool()->setPolygonMode(0, true);
+    }
+
+    doDrawTransparentVisual(vparams);
+}
+
+void PointCloudRenderer::doDrawTransparentVisual(const sofa::core::visual::VisualParams* vparams)
 {
     SCOPED_TIMER("PointCloud::doDrawVisual");
 
@@ -346,11 +420,11 @@ void PointCloudRenderer::doDrawVisual(const sofa::core::visual::VisualParams* vp
             }
 
             auto scale = visual->d_uniformScale.getValue();
-            auto& referenceFrames = visual->d_initFrames.getValue();
-            auto& localToGlobalFrames = visual->localToGlobalFrames;
+            //auto& referenceFrames = visual->d_initFrames.getValue();
+            //auto& localToGlobalFrames = visual->localToGlobalFrames;
 
-            auto frames = helper::getReadAccessor(visual->d_frames);
-            auto frameIndices = helper::getReadAccessor(visual->d_frameIndices);
+            //auto frames = helper::getReadAccessor(visual->d_frames);
+            //auto frameIndices = helper::getReadAccessor(visual->d_frameIndices);
 
             if(!dataCache.contains(visual)){
                 int offset = renderingData.xyz.rows();
@@ -358,27 +432,14 @@ void PointCloudRenderer::doDrawVisual(const sofa::core::visual::VisualParams* vp
                 int size = visual->l_geometry->data->xyz.rows()*(3+4+3+1+visual->l_geometry->data->sh_dim());
                 dataCache[visual] = std::make_tuple(beginIndex, size);
 
+                //append(renderingData.xyz, renderingData.rot, visual->d_poses.getValue());
                 append(renderingData.xyz, visual->l_geometry->data->xyz);
                 append(renderingData.sh, visual->l_geometry->data->sh);
                 append(renderingData.opacity, visual->l_geometry->data->opacity);
                 append(renderingData.scale, visual->l_geometry->data->scale);
                 append(renderingData.rot, visual->l_geometry->data->rot);
 
-                std::vector<std::vector<int>> frameMap{frames.size()};
-                for(size_t i=0;i<frameIndices.size();++i)
-                {
-                    frameMap[frameIndices[i]].push_back(i);
-                }
-
-                // Now we need to apply the transformation
-                this->transform(scale,
-                                localToGlobalFrames, referenceFrames,
-                                frames, frameMap,
-                                visual->l_geometry->data->xyz, renderingData.xyz,
-                                visual->l_geometry->data->rot, renderingData.rot,
-                                renderingData.scale, offset);
-
-                msg_info() << "Batching a new data set " << visual->getPathName() << " with frames " << frames.size() << msgendl
+                msg_info() << "Batching a new data set " << visual->getPathName() << msgendl
                            << "         data set offset & size " << beginIndex << ", " << size;
                 updatesBufferParts.push_back({offset,size});
                 continue;
@@ -389,24 +450,9 @@ void PointCloudRenderer::doDrawVisual(const sofa::core::visual::VisualParams* vp
 
             auto [offset, size] = dataCache[visual];
 
-            std::vector<std::vector<int>> frameMap{frames.size()};
-            for(size_t i=0;i<frameIndices.size();++i)
-            {
-                frameMap[frameIndices[i]].push_back(i);
-            }
+            update(renderingData.xyz, renderingData.rot, visual->d_poses.getValue(), offset);
 
-            {
-                SCOPED_TIMER("PointCloud::doDrawVisual::sceneTransform");
-                // Now we need to apply the transformation
-                this->transform(scale,
-                                localToGlobalFrames,
-                                referenceFrames, frames,
-                                frameMap,
-                                visual->l_geometry->data->xyz, renderingData.xyz,
-                                visual->l_geometry->data->rot, renderingData.rot,
-                                renderingData.scale, offset);
-            }
-            msg_info() << "Updating point clouds from " << visual->getPathName() << " with frames " << frames.size() << msgendl
+            msg_info() << "Updating point clouds from " << visual->getPathName() << msgendl
                        << "         data set offset & size " << offset << ", " << size;
             updatesBufferParts.push_back({offset,size});
         }
@@ -518,6 +564,12 @@ void PointCloudRenderer::doDrawVisual(const sofa::core::visual::VisualParams* vp
     }
 
     int splatsToDraw = 0;
+    if(renderingData.size()==0)
+    {
+        std::cout << "JE NE VEUX PLUS: " << renderingData.size() << std::endl;
+        return;
+    }
+
     {
         SCOPED_TIMER("PointCloud::doDrawVisual::splatSorting");
 

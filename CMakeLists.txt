@@ -7,6 +7,7 @@ set(SOFA_POINTCLOUD_SRC "src/sofa/pointcloud")
 find_package(Sofa.Core REQUIRED)
 find_package(Sofa.Component.Visual REQUIRED)
 find_package(Sofa.GL REQUIRED)
+find_package(Cosserat REQUIRED)
 find_package(SofaPython3 REQUIRED)
 
 # ================= CUDA detection =================
@@ -45,6 +46,8 @@ set(HEADER_FILES
     ${SOFA_POINTCLOUD_SRC}/components/PointCloudRendererCUDA.h
     ${SOFA_POINTCLOUD_SRC}/components/PointCloudVisualModel.h
     ${SOFA_POINTCLOUD_SRC}/components/PointCloudInspector.h
+    ${SOFA_POINTCLOUD_SRC}/components/PointCloudPoseExtractor.h
+    ${SOFA_POINTCLOUD_SRC}/components/RigidMapping[SE3].h
     ${SOFA_POINTCLOUD_SRC}/components/liteviz-dataloader.h
     extlibs/liteviz-gs/liteviz/dataloader.h
     extlibs/liteviz-gs/liteviz/renderer.h
@@ -64,6 +67,8 @@ set(SOURCE_FILES
     ${SOFA_POINTCLOUD_SRC}/components/PointCloudVisualModel.cpp
     ${SOFA_POINTCLOUD_SRC}/components/PointCloudInspector.cpp
     ${SOFA_POINTCLOUD_SRC}/components/PointCloudRendererCUDA.cpp
+    ${SOFA_POINTCLOUD_SRC}/components/PointCloudPoseExtractor.cpp
+    ${SOFA_POINTCLOUD_SRC}/components/RigidMapping[SE3].cpp
 )
 
 # CUDA sources conditionnels
@@ -71,10 +76,14 @@ if(HAVE_CUDA)
     list(APPEND SOURCE_FILES
         ${SOFA_POINTCLOUD_SRC}/components/PointCloudRendererBackend.cu
     )
+else()
+    list(APPEND SOURCE_FILES
+        ${SOFA_POINTCLOUD_SRC}/components/PointCloudRendererBackend.cpp
+    )
 endif()
 
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})
-target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Core Sofa.Component.Visual Sofa.GL SofaPython3::Plugin tbb)
+target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Core Sofa.Component.Visual Sofa.GL SofaPython3::Plugin Cosserat tbb)
 
 if(HAVE_CUDA)
     target_compile_definitions(${PROJECT_NAME} PRIVATE SOFA_POINTCLOUD_USE_CUDA)

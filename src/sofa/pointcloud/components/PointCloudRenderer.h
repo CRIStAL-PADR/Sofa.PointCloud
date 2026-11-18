@@ -57,9 +57,11 @@ public:
     Data<bool> d_withCuda;
 
     void init() override;
+    void drawTransparent(const sofa::core::visual::VisualParams* vparams) override;
+
 
     void doInitVisual(const sofa::core::visual::VisualParams* vparams) final;
-    void doDrawVisual(const sofa::core::visual::VisualParams* vparams) final;
+    void doDrawTransparentVisual(const sofa::core::visual::VisualParams* vparams);
     void doUpdateVisual(const sofa::core::visual::VisualParams* vparams) final;
 
 private:

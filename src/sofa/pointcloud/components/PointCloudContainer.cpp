@@ -121,29 +121,43 @@ void PointCloudContainer::updateBBox()
 
 void PointCloudContainer::loadNaive()
 {
+    // TODO Damien: this is not working.
     int maxSplats = 100;
 
-    Eigen::MatrixXf gau_xyz(4, 3);  // Positions
-    Eigen::MatrixXf gau_rot(4, 4);  // Rotations
-    Eigen::MatrixXf gau_s(4, 3);    // Scales
-    Eigen::MatrixXf gau_c(4, 3);    // Colors
-    Eigen::MatrixXf gau_a(4, 1);    // Alpha ?
+    Eigen::MatrixXf xyz(4, 3);  // Positions
+    Eigen::MatrixXf rot(4, 4);  // Rotations
+    Eigen::MatrixXf scale(4, 3);    // Scales
+    Eigen::MatrixXf colors(4, 48);    // Colors
+    Eigen::MatrixXf opacities(4, 1);    // Alpha ?
     for(int i = 0;i<maxSplats;i++)
     {
-        gau_xyz << cos(i), sin(i), 0;
-        gau_rot << 1, 0, 0, 0;
-        gau_s << 0.03, 0.03, 0.03;
+        xyz << cos(i), sin(i), 0;
+        rot << 1, 0, 0, 0;
+        scale << 0.03, 0.03, 0.03;
 
-        gau_c << 1, 0, 1,
+        colors << 1, 0, 1,
             1, 0, 0,
             0, 1, 0,
             0, 0, 1;
-        gau_c = (gau_c.array() - 0.5f) / 0.28209f;
+        colors = (colors.array() - 0.5f) / 0.28209f;
 
-        gau_a << 1, 1, 1, 1;
+        opacities << 1, 1, 1, 1;
     }
 
-    data = new GaussianData{ gau_xyz, gau_rot, gau_s, gau_a, gau_c };
+    data = new GaussianData{ xyz, rot, scale, opacities, colors };
+    d_positions.setValue(xyz);
+    d_orientations.setValue(rot);
+    d_scales.setValue(scale);
+    d_opacities.setValue(opacities);
+    //d_sphericalHarmonics.setValue(sh);
+
+    auto indices = helper::getWriteOnlyAccessor(d_indices);
+    int maxSize = data->xyz.rows();
+    indices.resize(maxSize);
+    for(int i=0;i<maxSize;++i)
+    {
+        indices[i] = i;
+    }
 };
 
 bool PointCloudContainer::load(const std::string& filename, int max_sh_degree)

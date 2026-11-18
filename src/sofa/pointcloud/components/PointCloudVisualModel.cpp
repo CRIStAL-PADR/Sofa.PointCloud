@@ -52,7 +52,7 @@ PointCloudVisualModel::PointCloudVisualModel() :
     , d_uniformScale(initData(&d_uniformScale, 1.0f, "uniformScale", " scale factor to apply to whole shape"))
     , d_isStaticModel(initData(&d_isStaticModel, false, "isStatic", "true if the data is fully static" ))
     , d_doInit(initData(&d_doInit, false, "doInit", "true if the data is fully static" ))
-
+    , d_poses(initData(&d_poses, "poses", " set of poses replacing the one provided in the container"))
 {
     d_frames.setValue({defaulttype::Rigid3Types::Coord{{0.0,0.0,0.0},{0.0,0.0,0.0,1.0}}});
 }

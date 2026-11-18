@@ -28,6 +28,8 @@ namespace sofa::pointcloud::components
     class PointCloudTransform;
     class PointCloudInspector;
     class PointCloudVisualModel;
+    class PointCloudPoseExtractor;
+    class RigidMappingSE3;
 }
 
 namespace sofa::core
