@@ -1,7 +1,6 @@
 from ast import arguments
 from email.mime import image
 import math
-from litegs_render_custom import make_camera
 from splib3 import animation  # Il faut installer la STLIB3
 import Sofa
 import miniskinning
@@ -79,10 +78,21 @@ class PointCloudDifferentiableRenderer(Sofa.Core.Controller):
 
         print(dir(camera))
 
-        view_matrix = self.to_tensor(mvM.value.reshape(1, 4, 4))
-        proj_matrix = self.to_tensor(pM.value.reshape(1, 4, 4))
-        print("modelviewMatrix SOFA: ", mvM.value, "version torch pour litegs: ", view_matrix)
-        print("projectionMatrix SOFA: ", pM.value, "version torch pour litegs: ", proj_matrix)
+        # Matrices SOFA -> LiteGS (version lisible).
+        # SOFA/OpenGL regarde -z (w_clip = -z_view) ; LiteGS attend +z devant (w_clip = z_view).
+        # F = diag(1,-1,-1,1) est sa propre inverse (F @ F = I). En "column-vector" :
+        #   V_lg = F @ V_gl   et   P_lg = P_gl @ F
+        # -> ndc identique a SOFA, mais z_view > 0 devant la camera (criteres de visibilite LiteGS).
+        # Le .so LiteGS travaille en row-vector (layout "transposed") : on transpose (.T).
+        F = np.diag([1., -1., -1., 1.]).astype(np.float32)
+        V_gl = np.asarray(mvM.value, dtype=np.float32).reshape(4, 4)
+        P_gl = np.asarray(pM.value, dtype=np.float32).reshape(4, 4)
+        print("modelviewMatrix SOFA (V_gl) =\n", V_gl)
+        print("projectionMatrix SOFA (P_gl) =\n", P_gl)
+        view_matrix = self.to_tensor((F @ V_gl).T[None])   # [1,4,4]
+        proj_matrix = self.to_tensor((P_gl @ F).T[None])   # [1,4,4]
+        print("view_matrix LiteGS =\n", view_matrix)
+        print("proj_matrix LiteGS =\n", proj_matrix)
 
         self.xyz = self.to_tensor(self.object.positions.value).T.contiguous()
         self.scale = self.to_tensor(self.object.scales.value).T.contiguous()
@@ -91,8 +101,7 @@ class PointCloudDifferentiableRenderer(Sofa.Core.Controller):
         self.sh = self.to_tensor(self.object.sphericalHarmonics.value).T.contiguous()
 
         norms = torch.linalg.norm(self.rotation, dim=0)
-        print("Quaternion norms:", norms)
-
+        
         # Normalisation avec remplacement des quaternions nuls par l'identité
         invalid = norms < 1e-8
 
@@ -104,58 +113,10 @@ class PointCloudDifferentiableRenderer(Sofa.Core.Controller):
 
         self.rotation = torch.nn.functional.normalize(self.rotation, p=2, dim=0)
 
-        print("SOFA PointCloud model")
-        print("Positions:", self.xyz, "vs", self.object.positions.value)
-        print("Scale", self.scale, "vs", self.object.scales.value)
-        print("Rotation:", self.rotation, "vs", self.object.orientations.value)
-        print("Opacity:", self.opacity, "vs", self.object.opacities.value)
-        print("Spherical Harmonics:", self.sh, "vs", self.object.sphericalHarmonics.value)
-
-        print("SOFA ModelView:")
-        print(mvM.value.reshape(4, 4))
-
-        print("SOFA Projection:")
-        print(pM.value.reshape(4, 4))
-
-        import litegs_fused
-        H, W = 1080, 1920
-        R = np.eye(3, dtype=np.float32)   # rotation identite 3x3 — PAS [0,0,0] : V_col[:3,:3] = R le remplirait de zeros par broadcasting
-        # Camera au point monde (0,0,-5) qui regarde vers +z : avec R=I et t=[0,0,5],
-        # le centre camera C = -R^T t = (0,0,-5) et view_pos = w - C, donc la scene
-        # autour de l'origine a view_pos.z = z + 5 > 0.2 (convention LiteGS : +z devant).
-        t = np.array([0, 0, 5], dtype=np.float32)
-        view_matrix, proj_matrix = make_camera(R, t, fx=1500, fy=1500, W=W, H=H)
-
-        quat = np.array([1., 0., 0., 0.], dtype=np.float32)        # quaternion identite (r,x,y,z), car R = I
-        view_params = torch.tensor(np.concatenate([quat, t])[None], dtype=torch.float32, device="cuda")  # [1,7]
-        recp_tan_half_fov_x = torch.tensor([1500.0 / (W * 0.5)], dtype=torch.float32, device="cuda")      # [1] = 1.5625
-        fused_view, fused_proj, fused_viewproj, fused_frustum = litegs_fused.create_viewproj_forward(view_params, recp_tan_half_fov_x, H, W, 0.01, 100.0)
-        print("create_viewproj_forward view[0] =\n", fused_view[0].cpu().numpy())   # +5 attendu en [3,2] (convention row-vector)
-        print("create_viewproj_forward proj[0] =\n", fused_proj[0].cpu().numpy())   # 1.5625 en [0,0], 1.0 en [2,3] (w_clip = z_view)
-        
-        print("view_matrix[0] =\n", view_matrix[0].cpu().numpy())   # +5 attendu en position [3,2]
-        print("proj_matrix[0] =\n", proj_matrix[0].cpu().numpy())   # 1.0 attendu en [2,3] (w_clip = z_view)
-
-        view_matrix = fused_view
-        proj_matrix = fused_proj 
-
-        print("2 view_matrix[0] =\n", view_matrix)   # +5 atten]
-        print("2 proj_matrix[0] =\n", proj_matrix)   # 1.0 attendu en [2,3] (w_clip = z_view)
-
-
-        print("LiteGS View:")
-        print(view_matrix)
-
-        print("LiteGS Projection:")
-        print(proj_matrix)
-
-        # Conversion du repère caméra
-        #flip_z = torch.eye(4, device="cuda", dtype=torch.float32)
-        #flip_z[2, 2] = -1.0
-        #view_matrix = flip_z.unsqueeze(0) @ view_matrix
+    
+        H, W = camera.heightViewport.value, camera.widthViewport.value
 
         pp = SofaPipelineParams()
-        print("SOFA sh:", self.sh.shape)
 
         # Réorganisation : le container SOFA stocke sphericalHarmonics en [N, 48] avec
         # colonne = 3*coeff + canal (f_dc_0..2 en cols 0..2, puis f_rest intercalés R,G,B
@@ -173,18 +134,16 @@ class PointCloudDifferentiableRenderer(Sofa.Core.Controller):
         dirs[:, 2, :] = 1.0
 
         #def check_visibility(xyz, scale, rot, opacity, view_matrix, proj_matrix, H, W):
-        check_visibility(xyz=self.xyz, scale=self.scale, rot=self.rotation, opacity=self.opacity, view_matrix=view_matrix, proj_matrix=proj_matrix, H=H, W=W)
+        #check_visibility(xyz=self.xyz, scale=self.scale, rot=self.rotation, opacity=self.opacity, view_matrix=view_matrix, proj_matrix=proj_matrix, H=H, W=W)
 
         pad = torch.ones((1, self.xyz.shape[-1]), dtype=self.xyz.dtype, device=self.xyz.device)    
         self.xyz = torch.cat((self.xyz, pad), dim=0)  
 
         self.rgb = litegs.utils.wrapper.SphericalHarmonicToRGB.call_fused(0, sh0, sh_rest, dirs)
-        print("LiteGS RGB:", self.rgb.shape, self.rgb)
         img, transmitance, depth, normal, primitive_visible = litegs.render.render(view_matrix, proj_matrix, self.xyz, self.scale, self.rotation, self.rgb, self.opacity, 
                       valid_length=None, feedback_binning_allocate_size=None, idx_tensor=None, 
-                      actived_sh_degree=0, output_shape=(600, 800), pp=pp)
+                      actived_sh_degree=0, output_shape=(H, W), pp=pp)
         
-        print("Rendered image shape:", img)
         image = img[0].detach().cpu().permute(1, 2, 0)
 
         # Float [0,1] -> uint8 [0,255]
