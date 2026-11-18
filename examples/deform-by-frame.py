@@ -15,14 +15,19 @@ def createScene(rootNode):
                                           template='Rigid3d', position=[[i/10-0.5, 0, 0, 0,0,0,1] for i in range(0,10)])
     mechanicalObject.showObject = True
 
-    rootNode.addObject("PointCloudContainer", filename="splats/spot.ply", name="container")
-    rootNode.addObject("PointCloudVisualModel", name="pc", geometry=rootNode.container.linkpath)
+    visual = rootNode.addChild('visual')
+    visual.addObject("PointCloudContainer", filename="splats/spot.ply", name="container")
+    visual.addObject('PointCloudPoseExtractor', input='@./container', name='extractor')
+    visual.addObject('MechanicalObject', template='Rigid3d', name='state', position='@./extractor.poses', rest_position="@./extractor.poses")
 
-    skin = miniskinning.Skinning(target=rootNode.mechObj, container=rootNode.container)
+    skin = visual.addChild('skin')
+    s = miniskinning.Skinning(target=mechanicalObject, container=visual.container)
+    skin.addObject("PointCloudVisualModel", name="pc", geometry=visual.container.linkpath, poses=visual.state.position.linkpath)
+    skin.addObject("RigidMappingSE3", input="@../../mechObj", output="@../state", frameIndices=s.indices.linkpath)
 
-    rootNode.pc.frames.setParent(rootNode.mechObj.position)
-    rootNode.pc.initFrames.setParent(rootNode.mechObj.position)
-    rootNode.pc.frameIndices.setParent(skin.indices)
+    #rootNode.pc.frames.setParent(rootNode.mechObj.position)
+    #rootNode.pc.initFrames.setParent(rootNode.mechObj.position)
+    #rootNode.pc.frameIndices.setParent(skin.indices)
     
     def my_animation(target, factor):
         with target.position.writeableArray() as w:
