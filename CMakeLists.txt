@@ -8,6 +8,7 @@ find_package(Sofa.Core REQUIRED)
 find_package(Sofa.Component.Visual REQUIRED)
 find_package(Sofa.GL REQUIRED)
 find_package(Cosserat REQUIRED)
+find_package(liegroups REQUIRED)
 find_package(SofaPython3 REQUIRED)
 
 # ================= CUDA detection =================
@@ -84,6 +85,7 @@ endif()
 
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Core Sofa.Component.Visual Sofa.GL SofaPython3::Plugin Cosserat tbb)
+target_link_libraries(${PROJECT_NAME} PRIVATE liegroups)
 
 if(HAVE_CUDA)
     target_compile_definitions(${PROJECT_NAME} PRIVATE SOFA_POINTCLOUD_USE_CUDA)
