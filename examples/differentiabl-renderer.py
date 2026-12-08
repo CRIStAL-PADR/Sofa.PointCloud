@@ -1,13 +1,18 @@
 from ast import arguments
 from email.mime import image
 import math
+
+import fused_ssim
 from splib3 import animation  # Il faut installer la STLIB3
 import Sofa
 import miniskinning
 
+
 import torch
+from torch import nn
 import numpy as np
 import litegs
+from fused_ssim import fused_ssim
 import PIL
 
 def check_visibility(xyz, scale, rot, opacity, view_matrix, proj_matrix, H, W):
@@ -56,6 +61,63 @@ class SofaPipelineParams:
     enable_depth = False
     input_color_type = 'color'
 
+
+def optimize(renderer, colors, target_image, num_iterations=1000, lr=1e-2, device="cuda"):
+    import torch.optim as optim
+    target_image = target_image.to(device)
+
+    #colors_model = colors
+    colors_model = nn.Parameter(torch.rand(1, 3, 3, device="cuda"))
+
+    print("COLOR ARE ", colors_model.shape, colors.shape)
+
+    optimizer = optim.Adam([colors_model], lr=lr)
+    for iteration in range(num_iterations):
+        optimizer.zero_grad()
+
+        # Couleurs optimisées
+        #colors = colors_model()
+
+        # Rendu différentiable
+        print("Rendering with colors:", colors_model)
+        rendered_image = renderer(colors_model)
+
+        if rendered_image.shape != target_image.shape:
+            image = rendered_image[0].detach().cpu().permute(1, 2, 0)
+                    
+            # Float [0,1] -> uint8 [0,255]
+            image = (image.clamp(0, 1) * 255).byte().numpy()
+            
+            # Inverse l'image haut/bas et gauche/droite pour correspondre à l'affichage SOFA/OpenGL
+            image = image[..., ::-1, :]
+            PIL.Image.fromarray(image).save("last-renderer.png")
+
+            
+        # Fonction de perte
+        loss = torch.nn.functional.mse_loss(rendered_image, target_image)
+
+        # Backpropagation
+        loss.backward()
+        optimizer.step()
+
+        image = rendered_image[0].detach().cpu().permute(1, 2, 0)
+        
+        # Float [0,1] -> uint8 [0,255]
+        image = (image.clamp(0, 1) * 255).byte().numpy()
+
+        # Inverse l'image haut/bas et gauche/droite pour correspondre à l'affichage SOFA/OpenGL
+        image = image[..., ::-1, :]
+        PIL.Image.fromarray(image).save("last-renderer.png")
+
+
+        if iteration % 50 == 0:
+            print(
+                f"Iteration {iteration}: "
+                f"Loss = {loss.item():.6f}"
+            )
+
+    return rendered_image
+
 # A controller to render the point cloud using LiteGS api and saving the result in a png file. 
 # The controller is called at each frame.
 class PointCloudDifferentiableRenderer(Sofa.Core.Controller):
@@ -91,29 +153,28 @@ class PointCloudDifferentiableRenderer(Sofa.Core.Controller):
         print("projectionMatrix SOFA (P_gl) =\n", P_gl)
         view_matrix = self.to_tensor((F @ V_gl).T[None])   # [1,4,4]
         proj_matrix = self.to_tensor((P_gl @ F).T[None])   # [1,4,4]
+        proj_matrix[:, 2, 3] = -proj_matrix[:, 2, 3]  # LiteGS attend P[2,2] > 0 pour z_view > 0 devant la camera
         print("view_matrix LiteGS =\n", view_matrix)
         print("proj_matrix LiteGS =\n", proj_matrix)
 
-        self.xyz = self.to_tensor(self.object.positions.value).T.contiguous()
+        self.xyz = self.to_tensor(self.object.positions.value).T.contiguous().requires_grad_(True)
         self.scale = self.to_tensor(self.object.scales.value).T.contiguous()
-        self.rotation = self.to_tensor(self.object.orientations.value).T.contiguous()
+        self.rotation = self.to_tensor(self.object.orientations.value).T.contiguous().requires_grad_(True)
         self.opacity = self.to_tensor(self.object.opacities.value).T.reshape(1, -1).contiguous()
         self.sh = self.to_tensor(self.object.sphericalHarmonics.value).T.contiguous()
 
-        norms = torch.linalg.norm(self.rotation, dim=0)
+        #norms = torch.linalg.norm(self.rotation, dim=0)
         
         # Normalisation avec remplacement des quaternions nuls par l'identité
-        invalid = norms < 1e-8
+        #invalid = norms < 1e-8
 
-        self.rotation[:, invalid] = torch.tensor(
-            [1., 0., 0., 0.],
-            device=self.rotation.device,
-            dtype=self.rotation.dtype
-        ).unsqueeze(1)
+        #self.rotation[:, invalid] = torch.tensor(
+        #    [1., 0., 0., 0.],
+        #    device=self.rotation.device,
+        #    dtype=self.rotation.dtype
+        #).unsqueeze(1)
 
-        self.rotation = torch.nn.functional.normalize(self.rotation, p=2, dim=0)
-
-    
+        #self.rotation = torch.nn.functional.normalize(self.rotation, p=2, dim=0)
         H, W = camera.heightViewport.value, camera.widthViewport.value
 
         pp = SofaPipelineParams()
@@ -133,24 +194,44 @@ class PointCloudDifferentiableRenderer(Sofa.Core.Controller):
         dirs = torch.zeros((1, 3, sh0.shape[-1]), device="cuda")
         dirs[:, 2, :] = 1.0
 
-        #def check_visibility(xyz, scale, rot, opacity, view_matrix, proj_matrix, H, W):
-        #check_visibility(xyz=self.xyz, scale=self.scale, rot=self.rotation, opacity=self.opacity, view_matrix=view_matrix, proj_matrix=proj_matrix, H=H, W=W)
-
         pad = torch.ones((1, self.xyz.shape[-1]), dtype=self.xyz.dtype, device=self.xyz.device)    
-        self.xyz = torch.cat((self.xyz, pad), dim=0)  
+        xyz4 = torch.cat((self.xyz, pad), dim=0)  
 
         self.rgb = litegs.utils.wrapper.SphericalHarmonicToRGB.call_fused(0, sh0, sh_rest, dirs)
-        img, transmitance, depth, normal, primitive_visible = litegs.render.render(view_matrix, proj_matrix, self.xyz, self.scale, self.rotation, self.rgb, self.opacity, 
+        self.rgb.requires_grad_(True)
+
+        def renderer_func(rgb):
+                img, transmitance, depth, normal, primitive_visible = litegs.render.render(view_matrix, proj_matrix, xyz4, self.scale, self.rotation, rgb, self.opacity, 
                       valid_length=None, feedback_binning_allocate_size=None, idx_tensor=None, 
                       actived_sh_degree=0, output_shape=(H, W), pp=pp)
-        
-        image = img[0].detach().cpu().permute(1, 2, 0)
+                return img
 
+        print("Rendering with initial colors shape:", self.rgb.shape, self.rgb)
+        ref = torch.from_numpy(np.asarray(PIL.Image.open("reference_debug.png"), dtype=np.float32) / 255.0).permute(2, 0, 1)[None].to("cuda")               
+        #ref = ref[..., ::-1, :]
+        
+        img = optimize(renderer_func, self.rgb, ref)
+
+        image = img[0].detach().cpu().permute(1, 2, 0)
+        
         # Float [0,1] -> uint8 [0,255]
         image = (image.clamp(0, 1) * 255).byte().numpy()
 
+        # Inverse l'image haut/bas et gauche/droite pour correspondre à l'affichage SOFA/OpenGL
+        image = image[..., ::-1, :]
         PIL.Image.fromarray(image).save("sofa_litegs_render.png")
 
+        #ref = torch.from_numpy(np.asarray(PIL.Image.open("sofa_litegs_render.png"), dtype=np.float32) / 255.0).permute(2, 0, 1)[None].to("cuda")
+        #ref = torch.ones_like(img)
+        #print(ref.shape, img.shape)
+        #ssim = torch.nn.functional.l1_loss(img[0], ref[0])
+        #ssim.backward()
+        #print(f"SSIM loss = {ssim.item()}")
+        #print(f"grad xyz = {self.xyz.grad.shape} {self.xyz.grad} ")
+        #print(f"grad rotation = {self.rotation.grad.shape} {self.rotation.grad} ")
+        #print(f"grad rgb = {self.rgb.grad.shape} {self.rgb.grad} ")
+
+        
 def createScene(rootNode):
     rootNode.addObject(animation.AnimationManager(rootNode))
     rootNode.addObject("RequiredPlugin", pluginName="Sofa.PointCloud")
@@ -165,8 +246,8 @@ def createScene(rootNode):
     mechanicalObject.showObject = True
 
     visual = rootNode.addChild('visual')
-    #visual.addObject("PointCloudContainer", filename="assets/debug2.ply", name="container")
-    visual.addObject("PointCloudContainer", filename="splats/spot.ply", name="container")
+    visual.addObject("PointCloudContainer", filename="assets/debug2.ply", name="container")
+    #visual.addObject("PointCloudContainer", filename="splats/spot.ply", name="container")
         
     visual.addObject('PointCloudPoseExtractor', input='@./container', name='extractor')
     visual.addObject('MechanicalObject', template='Rigid3d', name='state', position='@./extractor.poses', rest_position="@./extractor.poses")
