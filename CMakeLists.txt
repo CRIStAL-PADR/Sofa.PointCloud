@@ -28,6 +28,11 @@ else()
     set(HAVE_CUDA FALSE)
 endif()
 
+# ================ Handle tinyply as a submodules ===============
+set(TINYPLY_DIR "${CMAKE_SOURCE_DIR}/extlibs/tinyply")
+target_include_directories(Sofa.PointCloud PRIVATE
+    "${TINYPLY_DIR}/source"
+)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
