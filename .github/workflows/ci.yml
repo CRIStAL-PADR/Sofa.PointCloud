@@ -48,6 +48,8 @@ jobs:
             mv "${{ runner.temp }}"/sp3_tmp/binaries/Cosserat_*/* "$Cosserat_ROOT"
             echo "Cosserat_ROOT=$Cosserat_ROOT" | tee -a $GITHUB_ENV
             echo "Cosserat_DIR=$Cosserat_ROOT/lib/cmake/Cosserat" | tee -a $GITHUB_ENV
+            echo "liegroups_ROOT=$Cosserat_ROOT" | tee -a $GITHUB_ENV
+            echo "liegroups_DIR=$Cosserat_ROOT/lib/cmake/liegroups" | tee -a $GITHUB_ENV
 
       - name: Checkout source code
         uses: actions/checkout@v4
