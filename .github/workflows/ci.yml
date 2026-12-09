@@ -40,8 +40,12 @@ jobs:
         run: |
             Cosserat_ROOT="$GITHUB_WORKSPACE/Cosserat"
             mkdir -p "${{ runner.temp }}/sp3_tmp/zip" "${{ runner.temp }}/sp3_tmp/binaries" "$Cosserat_ROOT"
+            cosserat_branch="${{ matrix.sofa_branch }}"
+            if [[ "$cosserat_branch" == "master" ]]; then
+              cosserat_branch="main"
+            fi            
             url="https://github.com/SofaDefrost/Cosserat/releases/download"
-            url="${url}/release-${{ matrix.sofa_branch }}/Cosserat_${{ matrix.sofa_branch }}_for-SOFA-${{ matrix.sofa_branch }}_${{ runner.os }}.zip"
+            url="${url}/release-${cosserat_branch}/Cosserat_${cosserat_branch}_for-SOFA-${{ matrix.sofa_branch }}_${{ runner.os }}.zip"
             echo "Getting Cosserat from $url"
             curl --output "${{ runner.temp }}/sp3_tmp/Cosserat.zip" -L $url
             unzip -qq "${{ runner.temp }}/sp3_tmp/Cosserat.zip" -d "${{ runner.temp }}/sp3_tmp/binaries"
