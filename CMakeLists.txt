@@ -92,9 +92,12 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     "${TINYPLY_DIR}/source"
 )
 
-
 if(HAVE_CUDA)
     target_compile_definitions(${PROJECT_NAME} PRIVATE SOFA_POINTCLOUD_USE_CUDA)
+endif()
+
+if(SOFA_BUILD_TESTS)
+    add_subdirectory(tests)
 endif()
 
 sofa_create_package_with_targets(
