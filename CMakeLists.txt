@@ -28,12 +28,6 @@ else()
     set(HAVE_CUDA FALSE)
 endif()
 
-# ================ Handle tinyply as a submodules ===============
-set(TINYPLY_DIR "${CMAKE_SOURCE_DIR}/extlibs/tinyply")
-target_include_directories(Sofa.PointCloud PRIVATE
-    "${TINYPLY_DIR}/source"
-)
-
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -91,6 +85,13 @@ endif()
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Core Sofa.Component.Visual Sofa.GL SofaPython3::Plugin Cosserat tbb)
 target_link_libraries(${PROJECT_NAME} PRIVATE liegroups)
+
+# ================ Handle tinyply as a submodules ===============
+set(TINYPLY_DIR "${CMAKE_SOURCE_DIR}/extlibs/tinyply")
+target_include_directories(${PROJECT_NAME} PRIVATE
+    "${TINYPLY_DIR}/source"
+)
+
 
 if(HAVE_CUDA)
     target_compile_definitions(${PROJECT_NAME} PRIVATE SOFA_POINTCLOUD_USE_CUDA)
