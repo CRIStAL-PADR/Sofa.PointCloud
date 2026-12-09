@@ -5,6 +5,9 @@ project(Sofa.PointCloud_test)
 
 set(SOURCE_FILES
     src/RigidMapping[SE3]_test.cpp
+    src/PointCloudContainer_test.cpp
+    src/PointCloudPoseExtractor_test.cpp
+    src/PointCloudVisualModel_test.cpp
 )
 
 add_executable(${PROJECT_NAME} ${SOURCE_FILES})
