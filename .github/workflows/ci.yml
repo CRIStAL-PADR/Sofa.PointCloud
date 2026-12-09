@@ -34,6 +34,20 @@ jobs:
           sofa_scope: 'standard'
           sofa_with_sofapython3: 'true'
 
+      - name: Install Cosserat
+          shell: bash
+          run: |
+            Cosserat_ROOT="$GITHUB_WORKSPACE/Cosserat"
+            mkdir -p "${{ runner.temp }}/sp3_tmp/zip" "${{ runner.temp }}/sp3_tmp/binaries" "$Cosserat_ROOT"
+            url="https://github.com/SofaDefrost/Cosserat/releases/download"
+            url="${url}/release-${{ matrix.sofa_branch }}/Cosserat_${{ matrix.sofa_branch }}_for-SOFA-${{ matrix.sofa_branch }}_${{ runner.os }}.zip"
+            echo "Getting Cosserat from $url"
+            curl --output "${{ runner.temp }}/sp3_tmp/Cosserat.zip" -L $url
+            unzip -qq "${{ runner.temp }}/sp3_tmp/Cosserat.zip" -d "${{ runner.temp }}/sp3_tmp/binaries"
+            mv "${{ runner.temp }}"/sp3_tmp/binaries/Cosserat_*/* "$Cosserat_ROOT"
+            echo "Cosserat_ROOT=$Cosserat_ROOT" | tee -a $GITHUB_ENV
+            echo "Cosserat_DIR=$Cosserat_ROOT/lib/cmake/Cosserat" | tee -a $GITHUB_ENV
+
       - name: Checkout source code
         uses: actions/checkout@v4
         with:
