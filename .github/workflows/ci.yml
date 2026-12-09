@@ -50,7 +50,12 @@ jobs:
             echo "Cosserat_DIR=$Cosserat_ROOT/lib/cmake/Cosserat" | tee -a $GITHUB_ENV
             echo "liegroups_ROOT=$Cosserat_ROOT" | tee -a $GITHUB_ENV
             echo "liegroups_DIR=$Cosserat_ROOT/lib/cmake/liegroups" | tee -a $GITHUB_ENV
-            ls $liegroups_DIR 
+            echo "SCAN DIR $liegroups_DIR"
+            ls "$liegroups_DIR" 
+            ls "$liegroups_ROOT"
+            ls "$liegroups_ROOT/lib/"
+            ls "$liegroups_ROOT/lib/cmake"
+            ls "$liegroups_ROOT/lib/cmake/liegroups"
 
       - name: Checkout source code
         uses: actions/checkout@v4
