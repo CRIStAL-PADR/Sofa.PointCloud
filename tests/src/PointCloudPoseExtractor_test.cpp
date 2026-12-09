@@ -21,8 +21,10 @@
 ******************************************************************************/
 #include <sofa/testing/BaseTest.h>
 
-#include <sofa/type/Vec.h>
-using sofa::type::Vec3d ;
+#include <sofa/helper/Utils.h>
+
+#include <sofa/pointcloud/components/PointCloudContainer.h>
+using sofa::pointcloud::components::PointCloudContainer;
 
 #include <sofa/pointcloud/components/PointCloudPoseExtractor.h>
 using sofa::pointcloud::components::PointCloudPoseExtractor;
@@ -45,6 +47,21 @@ bool PoseExtractorTest::checkInstanciation()
 TEST_F(PoseExtractorTest, checkInstanciation)
 {
     ASSERT_TRUE( checkInstanciation() );
+}
+
+TEST_F(PoseExtractorTest, checkExtraction)
+{
+    auto container = sofa::core::objectmodel::New<PointCloudContainer>();
+    auto extractor = sofa::core::objectmodel::New<PointCloudPoseExtractor>();
+
+    EXPECT_MSG_NOEMIT(Error) ;
+    const std::string executable_directory = sofa::helper::Utils::getExecutableDirectory();
+    auto fullpath = executable_directory+"/Sofa.PointCloud_test.d"+"/assets/splats/debug.ply";
+    container->load(fullpath);
+    extractor->l_input.set(container);
+    ASSERT_EQ(extractor->d_poses.getValue().size(), 0);
+    extractor->init();
+    ASSERT_EQ(extractor->d_poses.getValue().size(), 3);
 }
 
 }

@@ -22,10 +22,10 @@
 
 #include <sofa/component/mapping/testing/MappingTestCreation.h>
 
-#include <sofa/type/Vec.h>
-#include <sofa/type/Mat.h>
-using sofa::type::Vec3d ;
-using sofa::type::Mat3x3 ;
+#include <sofa/defaulttype/RigidTypes.h>
+using Rigid3Coord = sofa::defaulttype::RigidCoord<3, SReal>;
+using sofa::type::Vec3;
+using sofa::type::Quatd;
 
 #include <sofa/pointcloud/components/RigidMapping[SE3].h>
 using sofa::pointcloud::components::RigidMappingSE3;
@@ -43,16 +43,12 @@ public:
         Mapping::InVecCoord parentState;
         Mapping::OutVecCoord childState;
 
-        const std::vector<Vec3d> points = { Vec3d(0,0,0), Vec3d(1,0,0), Vec3d(0,1,0),
-                                             Vec3d(0,0,1), Vec3d(1,2,3), Vec3d(-1,0.5,2) };
-        // for (const auto& p : points)
-        // {
-        //     parentState.push_back(p);
-        //     // y = x + F(x) = (I+A) x + b
-        //     childState.push_back(Vec3d(p[0] + field->getValue(p)[0],
-        //                                p[1] + field->getValue(p)[1],
-        //                                p[2] + field->getValue(p)[2]));
-        // }
+        const std::vector<Rigid3Coord> points = { {Vec3{0,0,0}, Quatd(0,0,0,1)} };
+        for (const auto& p : points)
+        {
+            parentState.push_back(p);
+            childState.push_back(p);
+        }
 
         assert(parentState.size() == childState.size() && "If size mismatch tests are broken");
 
