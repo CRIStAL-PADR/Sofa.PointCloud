@@ -53,11 +53,11 @@ jobs:
             liegroups_DIR="$Cosserat_ROOT/lib/cmake/liegroups"
             liegroups_ROOT="$Cosserat_ROOT"
             echo "SCAN DIR $liegroups_DIR"
-            ls "$liegroups_DIR" 
             ls "$liegroups_ROOT"
             ls "$liegroups_ROOT/lib/"
             ls "$liegroups_ROOT/lib/cmake"
             ls "$liegroups_ROOT/lib/cmake/liegroups"
+            ls "$liegroups_DIR" 
 
       - name: Checkout source code
         uses: actions/checkout@v4
