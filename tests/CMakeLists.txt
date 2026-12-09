@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(Sofa.PointCloud_test)
+
+
+set(SOURCE_FILES
+    src/RigidMapping[SE3]_test.cpp
+)
+
+add_executable(${PROJECT_NAME} ${SOURCE_FILES})
+target_link_libraries(${PROJECT_NAME} Sofa.PointCloud Sofa.Testing Sofa.Component.Mapping.Testing)
+
+add_test(NAME ${PROJECT_NAME} COMMAND ${PROJECT_NAME})
