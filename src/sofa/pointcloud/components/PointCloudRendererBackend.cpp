@@ -266,7 +266,7 @@ template<> BaseGLBuffer* PointCloudRendererBackend::createBuffer<double>(GLuint 
 int PointCloudRendererBackend::transform_and_sort_cuda(
     const std::array<Plane,6>& clipPlanes,
     const Eigen::Matrix4f&, BaseGLBuffer* positions,
-    BaseGLBuffer* h_keys, BaseGLBuffer* h_values, int N){}
+    BaseGLBuffer* h_keys, BaseGLBuffer* h_values, int N){ return -1; }
 bool PointCloudRendererBackend::hasCuda(){ return false; }
 #endif
 
