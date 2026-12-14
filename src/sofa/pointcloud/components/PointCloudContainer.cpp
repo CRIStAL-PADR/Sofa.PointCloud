@@ -124,40 +124,46 @@ void PointCloudContainer::loadNaive()
     // TODO Damien: this is not working.
     int maxSplats = 100;
 
-    Eigen::MatrixXf xyz(4, 3);  // Positions
-    Eigen::MatrixXf rot(4, 4);  // Rotations
-    Eigen::MatrixXf scale(4, 3);    // Scales
-    Eigen::MatrixXf colors(4, 48);    // Colors
-    Eigen::MatrixXf opacities(4, 1);    // Alpha ?
+    msg_warning() << "Loading naively";
+
+    Eigen::MatrixXf xyz(maxSplats, 3);  // Positions
+    Eigen::MatrixXf rot(maxSplats, 4);  // Rotations
+    Eigen::MatrixXf s(maxSplats, 3);    // Scales
+    Eigen::MatrixXf colors(maxSplats, 3);    // Colors
+    Eigen::MatrixXf opacities(maxSplats, 1);    // Alpha ?
+
     for(int i = 0;i<maxSplats;i++)
     {
-        xyz << cos(i), sin(i), 0;
-        rot << 1, 0, 0, 0;
-        scale << 0.03, 0.03, 0.03;
+        xyz.row(i) << cos(i), sin(i), 0;
+        rot.row(i) << 1, 0, 0, 0;
+        s.row(i) << 0.03, 0.03, 0.03;
 
-        colors << 1, 0, 1,
-            1, 0, 0,
-            0, 1, 0,
-            0, 0, 1;
+        colors.row(i) << 1, 0, 1,
+                         1, 0, 0,
+                         0, 1, 0,
+                         0, 0, 1;
         colors = (colors.array() - 0.5f) / 0.28209f;
 
-        opacities << 1, 1, 1, 1;
+        opacities.row(i) << 1, 1, 1, 1;
     }
 
-    data = new GaussianData{ xyz, rot, scale, opacities, colors };
+    if(data)
+        delete data;
+
+    data = new GaussianData{ xyz, rot, s, opacities, colors };
     d_positions.setValue(xyz);
     d_orientations.setValue(rot);
-    d_scales.setValue(scale);
+    d_scales.setValue(s);
     d_opacities.setValue(opacities);
-    //d_sphericalHarmonics.setValue(sh);
+    d_sphericalHarmonics.setValue(colors);
 
     auto indices = helper::getWriteOnlyAccessor(d_indices);
-    int maxSize = data->xyz.rows();
-    indices.resize(maxSize);
-    for(int i=0;i<maxSize;++i)
+    indices.resize(maxSplats);
+    for (int i = 0;i < maxSplats;++i)
     {
         indices[i] = i;
     }
+    msg_warning() << "Loaded naively";
 };
 
 bool PointCloudContainer::load(const std::string& filename, int max_sh_degree)
@@ -208,7 +214,7 @@ bool PointCloudContainer::load(const std::string& filename, int max_sh_degree)
     }
 
     file.read(ss);
-
+    ss.close();
     int N = x->count;
     auto load_vec = [](std::shared_ptr<PlyData>& pd, int N) -> Eigen::VectorXf {
         return Eigen::Map<Eigen::VectorXf>(reinterpret_cast<float*>(pd->buffer.get()), N);
