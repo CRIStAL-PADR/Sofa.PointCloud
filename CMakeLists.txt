@@ -35,7 +35,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if(HAVE_CUDA)
     set(CMAKE_CUDA_STANDARD 17)
     set(CMAKE_CUDA_FLAGS "-D__CUDA_NO_MATH_FUNCTIONS__ -O3 -std=c++17 -Xcompiler=-fPIC -Wno-attributes -fsized-deallocation -v")
+    if(NOT MSVC)
+        target_compile_options(${PROJECT_NAME} PRIVATE -Wno-attributes -fsized-deallocation -Xcompiler=-fPIC)
+    endif()
 endif()
+
+
 
 set(HEADER_FILES
     ${SOFA_POINTCLOUD_SRC}/config.h.in
@@ -49,10 +54,7 @@ set(HEADER_FILES
     ${SOFA_POINTCLOUD_SRC}/components/PointCloudPoseExtractor.h
     ${SOFA_POINTCLOUD_SRC}/components/RigidMapping[SE3].h
     ${SOFA_POINTCLOUD_SRC}/components/liteviz-dataloader.h
-    extlibs/liteviz-gs/liteviz/dataloader.h
-    extlibs/liteviz-gs/liteviz/renderer.h
-    extlibs/liteviz-gs/liteviz/shader.h
-    extlibs/liteviz-gs/liteviz/utils.h
+    extlibs/tinyply/source/tinyply.h
     extlibs/diff-gaussian-rasterization/cuda_rasterizer/rasterizer.h
     extlibs/diff-gaussian-rasterization/cuda_rasterizer/rasterizer_impl.h
     extlibs/diff-gaussian-rasterization/cuda_rasterizer/forward.h
@@ -82,6 +84,13 @@ else()
     )
 endif()
 
+# TBB
+set(TBB_TEST OFF CACHE BOOL "" FORCE)
+set(TBB_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+set(TBB_ENABLE_IPO OFF CACHE BOOL "" FORCE)
+add_subdirectory("extlibs/tbb")
+
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Core Sofa.Component.Visual Sofa.GL SofaPython3::Plugin Cosserat tbb)
 target_link_libraries(${PROJECT_NAME} PRIVATE liegroups)
@@ -94,6 +103,21 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 
 if(HAVE_CUDA)
     target_compile_definitions(${PROJECT_NAME} PRIVATE SOFA_POINTCLOUD_USE_CUDA)
+    set_target_properties(${PROJECT_NAME}  PROPERTIES CUDA_ARCHITECTURES 89)
+endif()
+
+if(SOFA_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()
+
+if(TARGET TBB::tbb)
+    add_custom_command(
+        TARGET ${PROJECT_NAME}
+        POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        $<TARGET_FILE:TBB::tbb>
+        $<TARGET_FILE_DIR:${PROJECT_NAME}>
+    )
 endif()
 
 if(SOFA_BUILD_TESTS)
@@ -104,7 +128,7 @@ sofa_create_package_with_targets(
     PACKAGE_NAME ${PROJECT_NAME}
     PACKAGE_VERSION ${Sofa_VERSION}
     TARGETS ${PROJECT_NAME} AUTO_SET_TARGET_PROPERTIES
-    INCLUDE_SOURCE_DIR "src" "extlibs"
+    INCLUDE_SOURCE_DIR "src"
     INCLUDE_INSTALL_DIR "${PROJECT_NAME}"
     RELOCATABLE "plugins"
 )
